@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+  <head><meta charset="utf-8" /><title>Your assessment</title></head>
+  <body style="font-family:Arial,Helvetica,sans-serif;color:#222;max-width:620px;margin:auto;padding:24px;">
+    <h2 style="margin-top:0;">Hi {{ candidate_name }},</h2>
+    <p>You have been invited to take the <strong>{{ test_title }}</strong> assessment.</p>
+
+    <p style="background:#f6f8fa;padding:12px;border-radius:6px;">
+      <strong>Duration:</strong> {{ duration_minutes }} minutes<br />
+      <strong>Starts from:</strong> {{ scheduled_at }}<br />
+      <strong>Must complete by:</strong> {{ expires_at }}
+    </p>
+
+    <p>Click the button below when you're ready to begin. The timer starts the moment you open the test.</p>
+
+    <p style="text-align:center;margin:32px 0;">
+      <a href="{{ test_link }}"
+         style="background:#14b8a6;color:white;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:bold;">
+        Start Assessment
+      </a>
+    </p>
+
+    <p style="font-size:12px;color:#666;">
+      If the button doesn't work, copy and paste this link:<br />
+      <span style="word-break:break-all;">{{ test_link }}</span>
+    </p>
+
+    <hr style="border:none;border-top:1px solid #eee;margin:24px 0;" />
+    <p style="font-size:12px;color:#888;">This link is personal — please do not share it. It expires on {{ expires_at }}.</p>
+  </body>
+</html>

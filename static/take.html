@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Take Assessment</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    body { background: #f8fafc; }
+    .wrap { max-width: 900px; margin: 0 auto; padding: 24px; }
+    .card { background: white; padding: 24px; border-radius: 10px; border: 1px solid #e5e7eb; margin-bottom: 16px; }
+    .timer { position: sticky; top: 10px; z-index: 10; background: white; border: 2px solid #14b8a6; color: #0f172a; padding: 10px 16px; border-radius: 8px; text-align: center; font-weight: 700; font-size: 18px; }
+    .question { border-top: 1px solid #e5e7eb; padding: 18px 0; }
+    .question:first-of-type { border-top: 0; }
+    .opt { display: block; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; margin: 6px 0; cursor: pointer; }
+    .opt:hover { background: #f1f5f9; }
+    .opt input { margin-right: 8px; }
+    textarea.code { width: 100%; min-height: 180px; font-family: "SFMono-Regular", Consolas, monospace; font-size: 13px; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: #0f172a; color: #e2e8f0; }
+    .save-state { font-size: 12px; color: #6b7280; margin-left: 8px; }
+    .save-state.saved { color: #047857; }
+    .save-state.saving { color: #b45309; }
+    .test-cases { background: #f1f5f9; padding: 8px 12px; border-radius: 6px; font-size: 12px; margin-top: 6px; }
+    .test-cases code { background: white; }
+    .submit-btn { background: #14b8a6; color: white; border: 0; padding: 14px 28px; border-radius: 8px; font-size: 16px; font-weight: 600; cursor: pointer; }
+    .big-error { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 16px; border-radius: 8px; }
+    .big-ok    { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; padding: 16px; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="pre" class="card">
+      <h2>Loading your assessment…</h2>
+      <p class="muted">Verifying the invite token.</p>
+    </div>
+
+    <div id="timer" class="timer hidden">Time remaining: <span id="time"></span></div>
+
+    <div id="test" class="hidden">
+      <div class="card">
+        <h2 id="test-title"></h2>
+        <p id="test-desc" class="muted"></p>
+      </div>
+      <div id="questions" class="card"></div>
+      <div class="card" style="text-align:center">
+        <button class="submit-btn" id="submit-btn">Submit assessment</button>
+        <p class="muted" style="margin-top: 8px">You can submit at any time. The timer will auto-submit at zero.</p>
+      </div>
+    </div>
+
+    <div id="done" class="hidden">
+      <div class="card big-ok">
+        <h2>Submitted ✓</h2>
+        <p>Your assessment has been submitted. You can close this tab.</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const token = params.get("token");
+    let sessionToken = null;
+    let clientDeadlineMs = null;  // absolute epoch ms, in the browser's clock
+    let saveTimers = {};
+
+    function show(id) { document.getElementById(id).classList.remove("hidden"); }
+    function hide(id) { document.getElementById(id).classList.add("hidden"); }
+    function esc(s) { return (s ?? "").toString().replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
+
+    async function api(path, opts = {}) {
+      const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
+      if (sessionToken) headers["Authorization"] = `Bearer ${sessionToken}`;
+      const res = await fetch(path, { ...opts, headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
+      const txt = await res.text();
+      const data = txt ? JSON.parse(txt) : null;
+      if (!res.ok) throw new Error((data && data.detail) || `HTTP ${res.status}`);
+      return data;
+    }
+
+    function renderQuestion(q, existing) {
+      const mcq = q.type === "mcq";
+      const val = existing || {};
+      if (mcq) {
+        const opts = (q.options || []).map((o) => {
+          const checked = (val.selected_option_ids || []).includes(o.id);
+          const inputType = q.allow_multiple ? "checkbox" : "radio";
+          return `<label class="opt"><input type="${inputType}" name="q_${q.id}" value="${o.id}" ${checked ? "checked" : ""}/> ${esc(o.text)}</label>`;
+        }).join("");
+        return `
+          <div class="question" data-qid="${q.id}" data-type="mcq">
+            <h3>${esc(q.prompt)} <span class="muted">(${q.max_score} pts)</span> <span class="save-state"></span></h3>
+            ${opts}
+          </div>`;
+      }
+      const sample = (q.sample_test_cases || []).map((tc) =>
+        `<div><code>input:</code> ${esc(tc.input) || "(empty)"} → <code>expected:</code> ${esc(tc.expected_output)}</div>`
+      ).join("");
+      return `
+        <div class="question" data-qid="${q.id}" data-type="coding">
+          <h3>${esc(q.prompt)} <span class="muted">(${q.max_score} pts)</span> <span class="save-state"></span></h3>
+          <textarea class="code" data-qid="${q.id}">${esc(val.code || q.starter_code || "")}</textarea>
+          ${sample ? `<div class="test-cases"><b>Sample test cases:</b>${sample}</div>` : ""}
+        </div>`;
+    }
+
+    function attachAutosave(qid, type) {
+      const root = document.querySelector(`.question[data-qid="${qid}"]`);
+      const state = root.querySelector(".save-state");
+
+      async function save() {
+        state.className = "save-state saving"; state.textContent = "saving…";
+        try {
+          if (type === "mcq") {
+            const ids = [...root.querySelectorAll("input:checked")].map((i) => i.value);
+            await api("/api/submissions/answer", { method: "POST", body: { question_id: qid, selected_option_ids: ids } });
+          } else {
+            const code = root.querySelector("textarea").value;
+            await api("/api/submissions/answer", { method: "POST", body: { question_id: qid, code, language: "python" } });
+          }
+          state.className = "save-state saved"; state.textContent = "saved ✓";
+        } catch (err) {
+          state.className = "save-state"; state.textContent = "save failed: " + err.message;
+        }
+      }
+      // debounce
+      const trigger = () => {
+        clearTimeout(saveTimers[qid]);
+        saveTimers[qid] = setTimeout(save, type === "coding" ? 700 : 100);
+      };
+      if (type === "mcq") {
+        root.querySelectorAll("input").forEach((el) => el.addEventListener("change", trigger));
+      } else {
+        root.querySelector("textarea").addEventListener("input", trigger);
+      }
+    }
+
+    function startTimer() {
+      const el = document.getElementById("time");
+      const timerBox = document.getElementById("timer");
+      function tick() {
+        const ms = Math.max(0, clientDeadlineMs - Date.now());
+        const total_s = Math.floor(ms / 1000);
+        const h = Math.floor(total_s / 3600);
+        const m = Math.floor((total_s % 3600) / 60);
+        const s = total_s % 60;
+        const hh = h > 0 ? `${h.toString().padStart(2,"0")}:` : "";
+        el.textContent = `${hh}${m.toString().padStart(2,"0")}:${s.toString().padStart(2,"0")}`;
+
+        // Warn color when <5 min remain
+        timerBox.style.borderColor = ms < 5 * 60 * 1000 ? "#f59e0b" : "#14b8a6";
+
+        if (ms <= 0) {
+          timerBox.style.borderColor = "#dc2626";
+          el.textContent = "00:00 — auto-submitting…";
+          clearInterval(interval);
+          // Give the server's expiry cron ~70s to finalize, then reload.
+          setTimeout(() => location.reload(), 70000);
+        }
+      }
+      tick();
+      const interval = setInterval(tick, 1000);
+    }
+
+    async function bootstrap() {
+      if (!token) {
+        document.getElementById("pre").innerHTML = `<div class="big-error"><h2>Missing token</h2><p>This link is incomplete. Please use the link from your invite email.</p></div>`;
+        return;
+      }
+      try {
+        const data = await api("/api/sessions/start", { method: "POST", body: { token } });
+        sessionToken = data.session_token;
+        // Use server-sent remaining ms anchored to the client's clock. Avoids
+        // any timezone confusion from parsing the deadline timestamp.
+        clientDeadlineMs = Date.now() + Math.max(0, data.time_remaining_ms || 0);
+
+        hide("pre"); show("timer"); show("test");
+        document.getElementById("test-title").textContent = data.test_title;
+        document.getElementById("test-desc").textContent = data.test_description || "";
+
+        // fetch existing answers for reconnect
+        const mine = await api("/api/submissions/mine");
+        const byQ = Object.fromEntries((mine.answers || []).map((a) => [a.question_id, a]));
+
+        const qbox = document.getElementById("questions");
+        if (!data.questions || data.questions.length === 0) {
+          qbox.innerHTML = `<div class="big-error"><h3>No questions in this test</h3><p>Please contact the person who sent you this invite. They need to add questions to the test in the admin dashboard.</p></div>`;
+        } else {
+          qbox.innerHTML = data.questions.map((q) => renderQuestion(q, byQ[q.id])).join("");
+          data.questions.forEach((q) => attachAutosave(q.id, q.type));
+        }
+        startTimer();
+
+        document.getElementById("submit-btn").onclick = async () => {
+          if (!confirm("Submit your assessment now? You can't make changes after this.")) return;
+          try {
+            await api("/api/sessions/submit", { method: "POST" });
+            hide("timer"); hide("test"); show("done");
+          } catch (err) {
+            alert("Submit failed: " + err.message);
+          }
+        };
+      } catch (err) {
+        document.getElementById("pre").innerHTML = `<div class="big-error"><h2>Can't start assessment</h2><p>${esc(err.message)}</p></div>`;
+      }
+    }
+
+    bootstrap();
+  </script>
+</body>
+</html>

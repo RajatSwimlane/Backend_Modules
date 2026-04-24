@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HR Backend · Admin Dashboard</title>
+  <link rel="stylesheet" href="/static/styles.css?v=4" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      HR Backend <small>Admin Dashboard</small>
+    </div>
+    <div class="auth">
+      <label title="Set ADMIN_API_KEY in .env — default is change-me-admin-key">Admin key:</label>
+      <input type="text" id="admin-key" placeholder="change-me-admin-key" autocomplete="off" spellcheck="false" />
+      <button id="save-key" title="Press Enter or click Save">Save</button>
+      <span id="key-status" class="pill pill-warn">not set</span>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="dashboard">Dashboard</button>
+    <button class="tab" data-tab="candidates">Candidates</button>
+    <button class="tab" data-tab="questions">Questions</button>
+    <button class="tab" data-tab="tests">Tests</button>
+    <button class="tab" data-tab="invites">Invites (T6)</button>
+    <button class="tab" data-tab="results">Results (T11)</button>
+  </nav>
+
+  <main class="layout">
+    <!-- Left / Main content -->
+    <section class="content">
+      <!-- DASHBOARD ---------------------------------------------------- -->
+      <div class="panel" data-panel="dashboard">
+        <h2>Overview</h2>
+        <p class="muted">Live summary of the system. Numbers auto-refresh every 10s.</p>
+        <div class="stats" id="stats"></div>
+
+        <h3>How the flow works</h3>
+        <ol class="flow">
+          <li><b>Candidates</b> tab → create a candidate.</li>
+          <li><b>Questions</b> tab → create MCQ and/or coding questions.</li>
+          <li><b>Tests</b> tab → bundle questions into a test.</li>
+          <li><b>Invites</b> tab → schedule an invite for a candidate. The cron dispatches it within a minute of <code>scheduled_at</code>.</li>
+          <li>Candidate clicks the email link → <code>/take?token=...</code> → answers → submits.</li>
+          <li><b>Results</b> tab → view scores + export CSV.</li>
+        </ol>
+
+        <h3>Modules covered</h3>
+        <ul class="mods">
+          <li><b>T6 — Email invites:</b> scheduled JWT-tokenized invites, dispatched by APScheduler.</li>
+          <li><b>T7 — Templates:</b> invite / 24h+1h reminder / completion confirmation.</li>
+          <li><b>T8 — Session & timer:</b> authoritative <code>deadline_at</code>, auto-submit sweeper.</li>
+          <li><b>T9 — Submissions:</b> idempotent partial-save per (session, question).</li>
+          <li><b>T10 — Scoring:</b> MCQ key-match + sandboxed Python runner for coding.</li>
+          <li><b>T11 — Results:</b> listing, per-question breakdown, CSV export.</li>
+        </ul>
+      </div>
+
+      <!-- CANDIDATES --------------------------------------------------- -->
+      <div class="panel hidden" data-panel="candidates">
+        <h2>Candidates</h2>
+        <form id="form-candidate" class="form">
+          <div class="row">
+            <label>Name<input name="name" required /></label>
+            <label>Email<input name="email" type="email" required /></label>
+            <label>Phone<input name="phone" /></label>
+          </div>
+          <button type="submit">Add candidate</button>
+        </form>
+        <table class="data" id="table-candidates">
+          <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>ID</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <!-- QUESTIONS ---------------------------------------------------- -->
+      <div class="panel hidden" data-panel="questions">
+        <h2>Questions</h2>
+
+        <div class="tab-switch">
+          <button class="qswitch active" data-q="mcq">MCQ</button>
+          <button class="qswitch" data-q="coding">Coding</button>
+        </div>
+
+        <form id="form-mcq" class="form">
+          <label>Prompt<textarea name="prompt" required></textarea></label>
+          <div class="row">
+            <label>Max score<input name="max_score" type="number" value="5" step="0.5" /></label>
+            <label>Allow multiple correct?
+              <select name="allow_multiple"><option value="false">No</option><option value="true">Yes</option></select>
+            </label>
+          </div>
+          <div id="mcq-options">
+            <p class="muted">Options (check the correct one(s)):</p>
+            <div class="option-row"><input name="opt_id[]" placeholder="id (e.g. a)" value="a"/><input name="opt_text[]" placeholder="text"/><input type="checkbox" name="opt_correct[]" value="a"/></div>
+            <div class="option-row"><input name="opt_id[]" placeholder="id" value="b"/><input name="opt_text[]" placeholder="text"/><input type="checkbox" name="opt_correct[]" value="b"/></div>
+            <div class="option-row"><input name="opt_id[]" placeholder="id" value="c"/><input name="opt_text[]" placeholder="text"/><input type="checkbox" name="opt_correct[]" value="c"/></div>
+            <div class="option-row"><input name="opt_id[]" placeholder="id" value="d"/><input name="opt_text[]" placeholder="text"/><input type="checkbox" name="opt_correct[]" value="d"/></div>
+          </div>
+          <button type="submit">Add MCQ question</button>
+        </form>
+
+        <form id="form-coding" class="form hidden">
+          <label>Prompt<textarea name="prompt" required></textarea></label>
+          <div class="row">
+            <label>Max score<input name="max_score" type="number" value="10" step="0.5"/></label>
+            <label>Time limit (ms)<input name="time_limit_ms" type="number" value="2000"/></label>
+          </div>
+          <label>Starter code
+            <textarea name="starter_code" rows="4">def solve(input):
+    # your code here
+    return ""
+</textarea>
+          </label>
+          <p class="muted">Test cases (solve(stdin) must return the expected output):</p>
+          <div id="tc-rows">
+            <div class="tc-row"><input name="tc_input[]" placeholder="input (stdin)"/><input name="tc_expected[]" placeholder="expected output"/><label>hidden<input type="checkbox" name="tc_hidden[]" value="1" checked/></label><input name="tc_weight[]" type="number" value="1" step="0.5"/></div>
+            <div class="tc-row"><input name="tc_input[]" placeholder="input"/><input name="tc_expected[]" placeholder="expected"/><label>hidden<input type="checkbox" name="tc_hidden[]" value="1"/></label><input name="tc_weight[]" type="number" value="1" step="0.5"/></div>
+          </div>
+          <button type="button" id="add-tc">+ Add test case</button>
+          <button type="submit">Add coding question</button>
+        </form>
+
+        <table class="data" id="table-questions">
+          <thead><tr><th>Type</th><th>Prompt</th><th>Max score</th><th>ID</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <!-- TESTS -------------------------------------------------------- -->
+      <div class="panel hidden" data-panel="tests">
+        <h2>Tests</h2>
+        <form id="form-test" class="form">
+          <label>Title<input name="title" required/></label>
+          <label>Description<textarea name="description"></textarea></label>
+          <div class="row">
+            <label>Duration (min)<input name="duration_minutes" type="number" value="30" required/></label>
+            <label>Passing score<input name="passing_score" type="number" value="0" step="0.5"/></label>
+          </div>
+          <p class="muted">Pick questions to include (order matters):</p>
+          <div id="test-question-picker" class="picker"></div>
+          <button type="submit">Create test</button>
+        </form>
+        <table class="data" id="table-tests">
+          <thead><tr><th>Title</th><th>Duration</th><th># Q</th><th>Passing</th><th>ID</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <!-- INVITES ------------------------------------------------------ -->
+      <div class="panel hidden" data-panel="invites">
+        <h2>Invites <small class="muted">T6 · email invite service</small></h2>
+        <form id="form-invite" class="form">
+          <div class="row">
+            <label>Candidate
+              <select name="candidate_id" required></select>
+            </label>
+            <label>Test
+              <select name="test_id" required></select>
+            </label>
+          </div>
+          <div class="row">
+            <label>Scheduled at
+              <input name="scheduled_at" type="datetime-local" required/>
+            </label>
+            <label>Expires at (optional)
+              <input name="expires_at" type="datetime-local"/>
+            </label>
+          </div>
+          <button type="submit">Schedule invite</button>
+          <p class="muted">Leave <i>scheduled_at</i> at "now" to have the dispatcher send it on the next cron tick (≤ 60s).</p>
+        </form>
+        <table class="data" id="table-invites">
+          <thead><tr><th>Candidate</th><th>Test</th><th>Scheduled</th><th>Expires</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <!-- RESULTS ------------------------------------------------------ -->
+      <div class="panel hidden" data-panel="results">
+        <h2>Results <small class="muted">T11 · reporting API</small></h2>
+        <div class="row" style="margin-bottom:12px">
+          <button id="refresh-results">Refresh</button>
+          <button id="download-csv">Download CSV</button>
+        </div>
+        <table class="data" id="table-results">
+          <thead><tr><th>Candidate</th><th>Test</th><th>Score</th><th>%</th><th>Passed</th><th>Trigger</th><th>Finalized</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+
+        <div id="result-detail" class="hidden">
+          <h3>Per-question breakdown</h3>
+          <pre id="result-detail-body"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right / Activity log ------------------------------------------- -->
+    <aside class="activity">
+      <div class="activity-head">
+        <h3>Live activity</h3>
+        <span id="activity-status" class="pill pill-warn">disconnected</span>
+      </div>
+      <p class="muted">Every API call and every cron job shows up here in real time.</p>
+      <ul id="activity-list"></ul>
+    </aside>
+  </main>
+
+  <script src="/static/app.js?v=4"></script>
+</body>
+</html>
