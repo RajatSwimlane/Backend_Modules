@@ -3241,3 +3241,27 @@ INFO:     127.0.0.1:57429 - "GET /api/admin/questions HTTP/1.1" 200 OK
 INFO:     127.0.0.1:62895 - "GET /api/admin/candidates HTTP/1.1" 200 OK
 INFO:     127.0.0.1:58458 - "GET /api/invites HTTP/1.1" 200 OK
 INFO:     127.0.0.1:50685 - "GET /api/results HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53864 - "GET /api/admin/questions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65055 - "GET /api/admin/candidates HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51892 - "GET /api/admin/tests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55154 - "GET /api/invites HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54091 - "GET /api/results HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51154 - "GET /api/admin/candidates HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52944 - "GET /api/admin/questions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57395 - "GET /api/admin/tests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52088 - "GET /api/invites HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51154 - "GET /api/results HTTP/1.1" 200 OK
+2026-04-24 16:04:00,006 INFO apscheduler.executors.default: Running job "run_expiry_job (trigger: cron[month='*', day='*', day_of_week='*', hour='*', minute='*'], next run at: 2026-04-24 16:05:00 IST)" (scheduled at 2026-04-24 16:04:00+05:30)
+2026-04-24 16:04:00,008 INFO apscheduler.executors.default: Job "run_expiry_job (trigger: cron[month='*', day='*', day_of_week='*', hour='*', minute='*'], next run at: 2026-04-24 16:05:00 IST)" executed successfully
+2026-04-24 16:04:00,008 INFO apscheduler.executors.default: Running job "run_invite_dispatcher (trigger: cron[month='*', day='*', day_of_week='*', hour='*', minute='*'], next run at: 2026-04-24 16:05:00 IST)" (scheduled at 2026-04-24 16:04:00+05:30)
+2026-04-24 16:04:00,011 INFO apscheduler.executors.default: Job "run_invite_dispatcher (trigger: cron[month='*', day='*', day_of_week='*', hour='*', minute='*'], next run at: 2026-04-24 16:05:00 IST)" executed successfully
+INFO:     127.0.0.1:60404 - "GET /api/admin/candidates HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63938 - "GET /api/admin/tests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59314 - "GET /api/admin/questions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60385 - "GET /api/invites HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60969 - "GET /api/results HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63056 - "GET /api/admin/candidates HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63056 - "GET /api/admin/questions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57425 - "GET /api/admin/tests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55480 - "GET /api/invites HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54402 - "GET /api/results HTTP/1.1" 200 OK
